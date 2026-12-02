@@ -5,7 +5,7 @@ WooCommerce shop on WordPress with the premium **Woodmart** theme. This repo is 
 - `wp-content/themes/woodmart-child/` – our child theme (parent `woodmart` is NOT in the repo)
 - `wp-content/plugins/papylon-pangraf-sync/` – our custom plugin (Pangraf → WooCommerce product import)
 - `.github/workflows/deploy.yml` – CI/CD
-- `docs/RUNBOOK.md` – setup, secrets, deploy, server setup, rollback; DNS/launch/post-launch sections are future reference for production
+- `docs/RUNBOOK.md` – setup, secrets, deploy, server setup, rollback; DNS/launch/post-launch checklists for production
 - `README.md`, `.gitignore`
 - `files/` – local working files (old scripts, exports). **Git-ignored, may contain credentials. Never commit or copy secrets out of it.**
 
@@ -46,11 +46,11 @@ Test with `npm run build` before suggesting a commit.
 
 ## Environments
 
-| Env        | Where                                                        | `WP_ENVIRONMENT_TYPE` |
-| ---------- | ------------------------------------------------------------ | --------------------- |
-| Local      | Local WP (Flywheel), site "papylon", a copy of staging       | `local`               |
-| Staging    | Hetzner shared hosting, `public_html/papylon-staging`        | `staging`             |
-| Production | **does not exist yet**                                       | `production`          |
+| Env        | Where                                                                      | `WP_ENVIRONMENT_TYPE` |
+| ---------- | -------------------------------------------------------------------------- | --------------------- |
+| Local      | Local WP (Flywheel), site "papylon", a copy of staging                     | `local`               |
+| Staging    | Hetzner shared hosting, `public_html/papylon-staging`                      | `staging`             |
+| Production | https://papylon.me, separate Hetzner hosting account (same main account)   | `production`          |
 
 - `wp-config.php` is never in Git.
 - Locally, use test emails and test payments only, never real ones.
@@ -67,11 +67,11 @@ Test with `npm run build` before suggesting a commit.
 
 - Triggers: push and PR on `dev`/`main`. **PRs run the build only (no deploy).**
 - **Build job:** `php -l` on all theme and plugin PHP (PHP 8.2), then `npm ci` and `npm run build:production` (Node 20), then uploads `wp-content` as an artifact.
-- **Deploy job** (push only): `dev` → `staging` environment. `main` → `production` environment, but only when the repo variable `PRODUCTION_ENABLED == 'true'`.
+- **Deploy job** (push only): `dev` → `staging` environment. `main` → `production` environment (required reviewer approval), only while the repo variable `PRODUCTION_ENABLED == 'true'`.
   - `rsync -az --delete` over SSH of the theme to `$WP_PATH/wp-content/themes/woodmart-child/` and of the plugin to `$WP_PATH/wp-content/plugins/papylon-pangraf-sync/` (only those two folders)
   - `wp cache flush && wp rewrite flush` if WP-CLI exists (`~/bin/wp`, non-fatal)
   - HTTP health check on `vars.SITE_URL` (must return 200)
-- Per-environment secrets: `SSH_HOST`, `SSH_USER`, `SSH_PORT` (defaults to 222), `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `WP_PATH`. Variable: `SITE_URL`. **Never write secret values anywhere in the repo.**
+- Per-environment secrets: `SSH_HOST`, `SSH_USER`, `SSH_PORT` (defaults to 222), `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS`, `WP_PATH`. Variable: `SITE_URL`. Staging and production are different hosting accounts, so their secrets and deploy keys differ. **Never write secret values anywhere in the repo.**
 - Hetzner quirk: SSH for commands is on **port 222**. Port 22 is SFTP-only.
 - The theme and plugin folders are overwritten with `--delete` on every deploy, so **never edit their files directly on a server**.
 
@@ -86,7 +86,7 @@ Test with `npm run build` before suggesting a commit.
 
 ## Known gaps / TODO
 
-- Production doesn't exist yet. It needs a `production` GitHub environment (with required reviewers), its secrets, `SITE_URL`, and `PRODUCTION_ENABLED=true`.
-- The old Pangraf cron script still runs against the live shop (papylon.me, separate from this setup). Retire it, and revoke its WC REST keys, only once the plugin is verified.
+- Production deploys go straight to the live shop. Approve them only after checking the change on staging.
+- The old Pangraf cron script may still run against papylon.me. Retire it, and revoke its WC REST keys, once the plugin is verified there. Don't run both imports at the same time.
 - After the first staging deploy, activate the plugin in wp-admin and enter its settings there.
 - Third-party plugins (WooCommerce etc.) and the Woodmart parent theme are installed by hand on each environment. They are not in Git.
