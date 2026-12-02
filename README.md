@@ -3,8 +3,7 @@
 | Branch | Deploys to | Trigger                                                                                    |
 | ------ | ---------- | ------------------------------------------------------------------------------------------ |
 | `dev`  | Staging    | push                                                                                       |
-| `main` | –          | push runs lint & build only, until `PRODUCTION_ENABLED` is `true`                          |
-| `main` | Production | push (manual approval), once `PRODUCTION_ENABLED` is `true` and the environment is set up |
+| `main` | Production | push (manual approval), while repo variable `PRODUCTION_ENABLED` is `true`                 |
 
 Flow: feature branch → PR into `dev` → test on staging → PR `dev` into `main` → production.
 
