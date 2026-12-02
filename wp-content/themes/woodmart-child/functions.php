@@ -48,3 +48,10 @@ function papylon_asset( $path ) {
 foreach ( glob( get_stylesheet_directory() . '/inc/*.php' ) as $papylon_inc ) {
 	require_once $papylon_inc;
 }
+
+add_filter( 'woocommerce_checkout_fields', 'remove_shiprate_other_city_field', 9999 );
+function remove_shiprate_other_city_field( $fields ) {
+    unset( $fields['billing']['billing_city_text'] );
+    unset( $fields['shipping']['shipping_city_text'] );
+    return $fields;
+}
