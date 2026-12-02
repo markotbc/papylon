@@ -1,4 +1,4 @@
-# Runbook: Git → CI/CD → Staging (→ Production → Launch)
+# Runbook: Git → CI/CD → Staging → Production
 
 ## 1. Git repository
 
@@ -7,28 +7,32 @@ Remote: `git@github.com:markotbc/papylon.git`. Branches: `main` (production-read
 GitHub → Settings:
 
 - **Branches**: protect `main` (require PR, require status check "Lint & build", no force-push). Protect `dev` lightly (require the check).
-- **Environments**: `staging` (exists). Later, `production` with _Required reviewers_ (you), so every prod deploy needs one click.
+- **Environments**: `staging` and `production`. `production` has _Required reviewers_ (you), so every prod deploy needs one click, and _Deployment branches_ limited to `main`.
 - Default branch stays `main`. Day-to-day work goes through `dev`: feature branch → PR into `dev` → PR `dev` into `main`.
 
-### Production is not set up yet
+### Production deploys
 
-A push to `dev` runs lint & build, then deploys to staging. A push to `main` only runs lint & build. It deploys only after you create the `production` environment, add its secrets and `SITE_URL`, and set the repository variable `PRODUCTION_ENABLED` = `true` (Settings → Secrets and variables → Actions → Variables).
+A push to `dev` runs lint & build, then deploys to staging. A push to `main` runs lint & build, then deploys to production (https://papylon.me) after approval. The production deploy runs only while the repository variable `PRODUCTION_ENABLED` = `true` (Settings → Secrets and variables → Actions → Variables). Set it to anything else to pause production deploys.
 
 ### Secrets / variables (per environment)
 
-| Name              | Type     | Staging value / how to get it                               |
-| ----------------- | -------- | ----------------------------------------------------------- |
-| `SSH_HOST`        | secret   | `<ssh-host>`                                                |
-| `SSH_USER`        | secret   | `<ssh-user>`                                                |
-| `SSH_PORT`        | secret   | `222` (the workflow defaults to 222 if unset)               |
-| `SSH_PRIVATE_KEY` | secret   | contents of the deploy key (private)                        |
-| `SSH_KNOWN_HOSTS` | secret   | output of `ssh-keyscan -p 222 <ssh-host>`                   |
-| `WP_PATH`         | secret   | full server path, e.g. `<home>/public_html/papylon-staging` |
-| `SITE_URL`        | variable | `<staging-url>`                                             |
+| Name              | Type     | Staging                                       | Production                          |
+| ----------------- | -------- | --------------------------------------------- | ----------------------------------- |
+| `SSH_HOST`        | secret   | `<ssh-host>`                                  | `<ssh-host>` of the live account    |
+| `SSH_USER`        | secret   | `<ssh-user>`                                  | `<ssh-user>` of the live account    |
+| `SSH_PORT`        | secret   | `222` (the workflow defaults to 222 if unset) | `222`                               |
+| `SSH_PRIVATE_KEY` | secret   | contents of the deploy key (private)          | its own deploy key (private)        |
+| `SSH_KNOWN_HOSTS` | secret   | output of `ssh-keyscan -p 222 <ssh-host>`     | same, for the live host             |
+| `WP_PATH`         | secret   | `<home>/public_html/papylon-staging`          | `<home>/public_html/papylon-new`    |
+| `SITE_URL`        | variable | `<staging-url>`                               | `https://papylon.me`                |
+
+Repository variable (not per environment): `PRODUCTION_ENABLED` = `true`.
+
+Staging and production are **separate hosting accounts** under the same Hetzner main account. Each has its own SSH user, `authorized_keys` and paths, so each GitHub environment needs its own secrets and its own deploy key.
 
 **Hetzner:** SSH for commands runs on port **222**. Port 22 is SFTP-only, so rsync/ssh must use 222.
 
-Create the key once: `ssh-keygen -t ed25519 -f deploy_key -C "github-deploy"`. Add `deploy_key.pub` to `~/.ssh/authorized_keys` on the server (or via the Hetzner panel), paste the private key into the secret, then delete the local copy.
+Create one key per environment: `ssh-keygen -t ed25519 -f deploy_key -C "github-deploy-<env>"`. Add `deploy_key.pub` to `~/.ssh/authorized_keys` of that hosting account (or via the Hetzner panel), paste the private key into the secret, then delete the local copy.
 
 ## 2. Theme structure & assets
 
@@ -51,7 +55,7 @@ Because of `--delete`, never edit theme or plugin files directly on the server. 
 
 ## 4. Server setup
 
-1. Hosting: Hetzner shared hosting. Staging lives in `public_html/papylon-staging`.
+1. Hosting: Hetzner shared hosting, two hosting accounts under one Hetzner main account. Staging lives in `public_html/papylon-staging` of the staging account. Production (papylon.me) is a separate hosting account.
 2. Install WordPress + the **Woodmart parent theme** (premium, licence from ThemeForest) + WooCommerce and other third-party plugins manually, once per environment. These are **not** in Git. Plugin settings live in the database.
 3. WP-CLI is installed at `~/bin/wp`.
 4. `wp-config.php` (per environment, never in Git):
@@ -63,16 +67,16 @@ define('DISALLOW_FILE_EDIT', true);
 define('WP_AUTO_UPDATE_CORE', 'minor');
 ```
 
-5. Staging: protect with HTTP basic auth, and turn ON `Settings → Reading → Discourage search engines`.
+5. Staging: protect with HTTP basic auth, and turn ON `Settings → Reading → Discourage search engines`. Production: `WP_ENVIRONMENT_TYPE` must be `'production'`, search engines allowed, no basic auth.
 6. Backups: daily DB + `uploads` backup with an off-server copy. Test a restore once. Back up before any WooCommerce / Woodmart update (they can change the database).
 7. First deploy: activate the theme "Woodmart Child" and the plugin "Papylon Pangraf Sync" in wp-admin.
 8. Configure **WooCommerce → Pangraf sync**: API URL, token, supplier IDs (`id_dobavljac`), `id_m` values, image URL pattern, schedule. Use **Test connection**, then **Run sync now** once before enabling the schedule. The token can instead be set in `wp-config.php` as `define('PAPYLON_PANGRAF_TOKEN', '...');`.
 
 ---
 
-> **Future reference:** sections 5–7 apply only once production exists. Production is **not** set up yet.
+> **Reference:** papylon.me is live. Sections 5–7 are kept for re-checks and future migrations.
 
-## 5. DNS (future, production)
+## 5. DNS (production)
 
 | Record  | Name  | Value               |
 | ------- | ----- | ------------------- |
@@ -84,7 +88,7 @@ define('WP_AUTO_UPDATE_CORE', 'minor');
 - Issue the TLS cert (hosting panel / certbot) after DNS points to the server, or use DNS-01 validation.
 - Redirect `www` ↔ apex (pick one canonical) and http → https.
 
-## 6. Launch day (future)
+## 6. Launch day
 
 1. Create the `production` environment with secrets and `SITE_URL`; set `PRODUCTION_ENABLED` = `true`.
 2. Code freeze; merge `dev` → `main` via PR; approve the production deploy.
@@ -95,7 +99,7 @@ define('WP_AUTO_UPDATE_CORE', 'minor');
 7. Confirm HTTPS cert is valid and redirects work.
 8. `wp rewrite flush`, resave permalinks, purge CDN/page cache.
 
-## 7. Post-launch checklist (future)
+## 7. Post-launch checklist
 
 - [ ] Homepage, shop, category, product, cart, checkout load (HTTP 200)
 - [ ] Place a real test order (payment gateway in LIVE mode, then refund); order emails arrive (SMTP/SPF/DKIM)
@@ -111,4 +115,4 @@ define('WP_AUTO_UPDATE_CORE', 'minor');
 
 ## 8. Rollback
 
-Revert the bad merge commit on the branch (`git revert -m 1 <sha>`) and push. CI redeploys the previous code (staging for `dev`, production for `main` once enabled). For DB issues, restore the latest backup.
+Revert the bad merge commit on the branch (`git revert -m 1 <sha>`) and push. CI redeploys the previous code (staging for `dev`, production for `main`). For DB issues, restore the latest backup.
