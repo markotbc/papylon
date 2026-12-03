@@ -55,3 +55,18 @@ function remove_shiprate_other_city_field( $fields ) {
     unset( $fields['shipping']['shipping_city_text'] );
     return $fields;
 }
+
+/**
+ * Add Google Tag Manager script to <head> on every page.
+ */
+function add_gtm_to_head() {
+    ?>
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-P7XXRSB"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+    </script>
+    <?php
+}
+add_action( 'wp_head', 'add_gtm_to_head', 1 );
