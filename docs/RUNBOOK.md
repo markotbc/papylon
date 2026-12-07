@@ -71,6 +71,23 @@ define('WP_AUTO_UPDATE_CORE', 'minor');
 6. Backups: daily DB + `uploads` backup with an off-server copy. Test a restore once. Back up before any WooCommerce / Woodmart update (they can change the database).
 7. First deploy: activate the theme "Woodmart Child" and the plugin "Papylon Pangraf Sync" in wp-admin.
 8. Configure **WooCommerce → Pangraf sync**: API URL, token, supplier IDs (`id_dobavljac`), `id_m` values, image URL pattern, schedule. Use **Test connection**, then **Run sync now** once before enabling the schedule. The token can instead be set in `wp-config.php` as `define('PAPYLON_PANGRAF_TOKEN', '...');`.
+9. **Server cron (required for the Pangraf sync).** The sync runs on Action Scheduler, which by default is started by WP-Cron, and WP-Cron only fires on page loads. With little or no traffic, the scheduled sync starts late or not at all, and the chained fetch/batch steps crawl along one visit at a time. Run cron from the server instead, on **both** staging and production:
+   1. In the Hetzner panel of that hosting account, add a cron job:
+      - **Interpreter:** the PHP version the site runs on (CI lints with PHP 8.2)
+      - **Script (absolute path):** `<WP_PATH>/wp-cron.php`. Same path as the `WP_PATH` secret for that environment. To check it, SSH in (port 222), `cd` to the WordPress folder and run `pwd`.
+      - **Freetext:** `*/15 * * * *` (every 15 minutes). If the panel rejects `*/15`, use `0,15,30,45 * * * *`.
+
+      This runs `wp-cron.php` with PHP directly, not over HTTP, so staging's basic auth doesn't block it. Each run also processes the Action Scheduler queue, which hooks into WP-Cron.
+
+      The cron job is only a clock tick: it runs whatever is due and exits. **How often the sync runs is set in the plugin** (WooCommerce → Pangraf sync → schedule and start time, default once a day at 03:00). Don't set the cron job itself to once a day. One sync is a chain of fetch/build/batch actions and each tick processes only about 30 s of it, so a daily tick would stretch one import over days. With `DISABLE_WP_CRON` on, the same tick also drives WooCommerce's own scheduled tasks (sale prices, pending-order cleanup, emails).
+   2. Once the cron job has run at least once, add this to `wp-config.php`:
+
+      ```php
+      define('DISABLE_WP_CRON', true);   // cron is triggered by the server cron job, not by visitors
+      ```
+
+      Don't set this before the server cron works, or nothing scheduled will run.
+   3. Check it: **WooCommerce → Status → Scheduled Actions**, group `papylon-pangraf-sync`. Nothing should sit in "Past-due", and "Next scheduled run" on **WooCommerce → Pangraf sync** should keep moving forward.
 
 ---
 
@@ -107,7 +124,7 @@ define('WP_AUTO_UPDATE_CORE', 'minor');
 - [ ] WooCommerce: currency, taxes, shipping zones, stock, webhooks
 - [ ] `robots.txt` allows crawling; no `noindex` meta; sitemap URL submitted in Search Console
 - [ ] Product schema renders; canonical URLs correct
-- [ ] WP cron running: `wp cron event list`
+- [ ] Server cron job set up and `DISABLE_WP_CRON` on (section 4, step 9); `wp cron event list` shows nothing overdue; no past-due `papylon-pangraf-sync` actions
 - [ ] Mixed content check (no http:// assets), PageSpeed/Lighthouse run
 - [ ] Analytics/Tag Manager firing; 301s from old URLs if structure changed
 - [ ] Error log clean for 24–48 h; uptime monitor (UptimeRobot etc.) added
